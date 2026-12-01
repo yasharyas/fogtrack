@@ -3,6 +3,7 @@ import { CHANNEL, type BoardMsg, type Pin, type Round, type RoundScore, type Ses
 import { dailySeed } from '../core/rng';
 import { generateSession, positionAt } from '../core/rounds';
 import { scoreRound, scoreSession } from '../core/scoring';
+import { hardenKiosk } from '../shared/kiosk';
 import { addScore, loadScores, makeEntry, rankScores } from '../shared/store';
 
 type State = 'attract' | 'countdown' | 'show' | 'fog' | 'pin' | 'reveal' | 'score' | 'initials';
@@ -12,7 +13,9 @@ const TEST = import.meta.env.DEV || import.meta.env.VITE_TEST === '1';
 const q = new URLSearchParams(TEST ? location.search : '');
 const S = q.get('fast') === '1' ? 0.1 : 1; // ponytail: one global time scale, tests only
 const seedParam = Number(q.get('seed'));
-const seed = q.has('seed') && Number.isInteger(seedParam) && seedParam >= 0 ? seedParam : dailySeed(new Date());
+// computed per session so a kiosk left on overnight rolls over to the new day
+const seedNow = () => (q.has('seed') && Number.isInteger(seedParam) && seedParam >= 0 ? seedParam : dailySeed(new Date()));
+let seed = seedNow();
 
 const COUNT_STEP = 800 * S, FOG_MS = 1300 * S, PIN_MS = 6000 * S, REVEAL_MS = 1200 * S, AUTO_MS = 6000 * S, IDLE_MS = 10000 * S, HANDOFF_MS = 1500 * S;
 const KIND_NAME: Record<string, string> = { runner: 'Run', turner: 'Turn', stopper: 'Stop', pair: 'Pair', doubleback: 'Back' };
@@ -223,7 +226,7 @@ function finish() {
 }
 
 function toAttract() { reset(); initials = ''; drawSlots(); go('attract'); post({ type: 'idle' }); }
-function start() { reset(); rounds = generateSession(seed); go('countdown'); }
+function start() { reset(); seed = seedNow(); rounds = generateSession(seed); go('countdown'); }
 
 function drawSlots() {
   const sl = $('slots').children;
@@ -278,15 +281,10 @@ canvas.addEventListener('pointerdown', (e) => {
   hud();
 });
 addEventListener('pointerdown', () => { lastAct = now; }, true);
-// kiosk hardening: no context menu, drag, selection, browser shortcuts, zoom or back navigation
-for (const ev of ['contextmenu', 'dragstart', 'selectstart']) document.addEventListener(ev, (e) => e.preventDefault());
-document.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); }); // middle-click autoscroll
-addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
-history.pushState(null, '', location.href);
-addEventListener('popstate', () => history.pushState(null, '', location.href));
+// kiosk hardening: no context menu, drag, selection, browser shortcuts, F-keys, zoom or back navigation
+hardenKiosk();
 addEventListener('pagehide', () => post({ type: 'idle' }));
 addEventListener('keydown', (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey) e.preventDefault();
   lastAct = now;
   const onBtn = (e.target as HTMLElement).tagName === 'BUTTON';
   if (st === 'attract' && (e.key === 'Enter' || e.key === ' ') && !onBtn) start();
@@ -316,5 +314,5 @@ function tick(t: number) {
   draw(); requestAnimationFrame(tick);
 }
 
-(window as unknown as { __fog: unknown }).__fog = { state: () => st, seed };
+if (TEST) (window as unknown as { __fog: unknown }).__fog = { state: () => st, get seed() { return seed; } };
 resize(); toAttract(); requestAnimationFrame(tick);

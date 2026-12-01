@@ -1,5 +1,5 @@
 # Persona QA, Fogtrack (21 Nov 2026)
-Build passes. Driven at 1920x1080 and 1366x768 in installed Chrome, real speed, seed 20261121. Screenshots in: C:/Users/YASHAR~1/AppData/Local/Temp/claude/5ccec8e0799aa9ad/955c13f6-330f-483a-a29d-559343e6e933/scratchpad/persona
+Build passes. Driven at 1920x1080 and 1366x768 in installed Chrome, real speed, seed 20261121. Screenshots in: [local scratchpad path redacted]
 (files: <width>_1attract, 2countdown, 3show, 4fog, 5pin (actually reveal, round 1 is one dot), 6reveal, 7score, 8initials, 9board; r4/r5_show, r5_pin, board_live, after_idle).
 Visual rules: no purple, no emoji, no em dashes in visible text (grep clean). Nothing overlapping or clipped at either size.
 

@@ -1,6 +1,6 @@
 # Persona QA round 2, Fogtrack (21 Nov 2026)
 Build: `VITE_TEST=1 npx vite build` ok. Driven at 1920x1080 and 1366x768 in installed Chrome, normal speed, ?seed=20261121, game and board in one context. Script: scratchpad/persona2/run.mjs (+cd.mjs).
-Screenshots dir: C:/Users/YASHAR~1/AppData/Local/Temp/claude/5ccec8e0799aa9ad/955c13f6-330f-483a-a29d-559343e6e933/scratchpad/persona2
+Screenshots dir: [local scratchpad path redacted]
 Files per width (1920_ / 1366_): 01attract, 02countdown, 03show_r2/r3/r7, 04fog_r2/r7 (1920_04fog_r2, 1366_04fog_r7 viewed), 05pin_r2_timer, 06reveal_r2/r7, 07score, 08initials, 09nextplayer, 10attract_after_save, 11board, 12operator_confirm, plus 1920_02countdown_late.
 
 Fonts: document.fonts shows "Satoshi:loaded" and "JetBrains Mono:loaded", check() true for both, at both widths. Visual rules: no purple/violet/indigo, no emoji, no em dashes in page text (regex on innerText clean), no page or console errors, nothing clipped. Operator overlay opens with Ctrl+Shift+O, first click on Remove last entry arms the orange "Confirm: remove last entry" state, Esc closes it (verified).

@@ -1,6 +1,9 @@
 import { CHANNEL, ROUNDS, STORE_KEY } from '../shared/types';
 import type { BoardScope, ScoreEntry } from '../shared/types';
-import { clearScores, isValidEntry, loadScores, rankScores, removeLast } from '../shared/store';
+import { clearScores, isValidEntry, loadScores, rankScores, removeById, save } from '../shared/store';
+import { hardenKiosk } from '../shared/kiosk';
+
+hardenKiosk();
 
 const HOT_MS = 6000;
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
@@ -21,7 +24,7 @@ let seen: Set<string> | null = null;
 
 let timer = 0;
 function markHot(id: string) {
-  if (hot.has(id)) return;
+  if (hot.has(id) || hot.size >= 50) return; // cap: a same-origin flood cannot grow this
   hot.set(id, Date.now() + HOT_MS);
   entering.add(id);
 }
@@ -120,27 +123,37 @@ function closeOp() {
   op = null;
 }
 
+const ARM_DELAY_MS = 600; // a double click cannot arm and confirm
+const UNDO_MS = 20_000;
+let undo: { list: ScoreEntry[]; until: number } | null = null;
+
 function openOp() {
   closeOp();
   opTimer = window.setTimeout(closeOp, OP_MS);
-  const msg = el('p', 'op-msg', `${loadScores().length} ${loadScores().length === 1 ? "entry" : "entries"} stored.`);
+  const msg = el('p', 'op-msg', `${loadScores().length} ${loadScores().length === 1 ? 'entry' : 'entries'} stored.`);
   const btns: HTMLButtonElement[] = [];
-  const add = (label: string, confirmLabel: string | null, run: () => string) => {
+  /** prepare() runs on arm and may return the confirm label (null = nothing to do); run() on confirm. */
+  const add = (label: string, prepare: (() => string | null) | null, run: () => string) => {
     const b = el('button', 'op-btn', label) as HTMLButtonElement;
     b.type = 'button';
+    let armedAt = 0;
+    const disarm = () => { b.dataset.armed = ''; b.textContent = label; };
     b.onclick = () => {
-      if (confirmLabel && b.dataset.armed !== '1') {
-        for (const o of btns) { o.dataset.armed = ''; o.textContent = o.dataset.label ?? ''; }
+      if (prepare && b.dataset.armed !== '1') {
+        const c = prepare();
+        if (c === null) { msg.textContent = 'Nothing to remove.'; return; }
+        for (const o of btns) o.dispatchEvent(new Event('disarm'));
         b.dataset.armed = '1';
-        b.textContent = confirmLabel;
+        b.textContent = c;
+        armedAt = performance.now();
         return;
       }
-      b.dataset.armed = '';
-      b.textContent = label;
+      if (prepare && performance.now() - armedAt < ARM_DELAY_MS) return;
+      disarm();
       msg.textContent = run();
       render();
     };
-    b.dataset.label = label;
+    b.addEventListener('disarm', disarm);
     btns.push(b);
     return b;
   };
@@ -153,23 +166,48 @@ function openOp() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     return 'CSV exported.';
   });
-  const rm = add('Remove last entry', 'Confirm: remove last entry', () => {
-    const r = removeLast();
-    return r ? `Removed ${r.initials} ${r.total}.` : 'Nothing to remove.';
+  let target: ScoreEntry | undefined; // captured when armed, removed by id
+  const rm = add('Remove last entry', () => {
+    target = loadScores().pop();
+    return target ? `Confirm: remove ${target.initials} ${target.total}` : null;
+  }, () => {
+    const t = target;
+    target = undefined;
+    return t && removeById(t.id) ? `Removed ${t.initials} ${t.total}.` : 'Remove FAILED: nothing changed.';
   });
-  const clr = add('Clear all scores', 'Confirm: clear all scores', () => { clearScores(); return 'All scores cleared.'; });
+  const undoBtn = el('button', 'op-btn', 'Undo clear') as HTMLButtonElement;
+  undoBtn.type = 'button';
+  undoBtn.hidden = !(undo && undo.until > Date.now());
+  undoBtn.onclick = () => {
+    if (!undo || undo.until < Date.now()) { undo = null; undoBtn.hidden = true; msg.textContent = 'Undo expired.'; return; }
+    const ok = save(undo.list);
+    if (ok) undo = null;
+    undoBtn.hidden = ok;
+    msg.textContent = ok ? 'Scores restored.' : 'Restore FAILED: nothing changed.';
+    render();
+  };
+  const clr = add('Clear all scores', () => 'Confirm: clear all scores', () => {
+    const before = loadScores();
+    if (!clearScores()) return 'Clear FAILED: nothing changed.';
+    undo = { list: before, until: Date.now() + UNDO_MS };
+    undoBtn.hidden = false;
+    clearTimeout(opTimer);
+    opTimer = window.setTimeout(closeOp, UNDO_MS); // keep the panel open for the undo window
+    return 'All scores cleared. Undo for 20 s.';
+  });
   const close = el('button', 'op-btn op-close', 'Close (Esc)') as HTMLButtonElement;
   close.type = 'button';
   close.onclick = closeOp;
   op = el('div', 'op');
   const box = el('div', 'op-box');
-  box.append(el('h2', 'op-title', 'Operator'), msg, exp, rm, clr, close);
+  box.append(el('h2', 'op-title', 'Operator'), msg, exp, rm, clr, undoBtn, close);
   op.appendChild(box);
   document.body.appendChild(op);
   exp.focus();
 }
 
 addEventListener('keydown', (ev) => {
+  if (ev.repeat) return;
   if (ev.ctrlKey && ev.shiftKey && ev.code === 'KeyO') { ev.preventDefault(); op ? closeOp() : openOp(); }
   else if (ev.key === 'Escape' && op) closeOp();
 });

@@ -14,10 +14,10 @@ export default defineConfig({
     viewport: { width: 1280, height: 800 },
   },
   webServer: {
-    command: 'npx vite build && npx vite preview --port 4173 --strictPort',
+    command: 'npx vite build --outDir dist-test --emptyOutDir && npx vite preview --outDir dist-test --port 4173 --strictPort',
     env: { VITE_TEST: '1' },
     url: 'http://localhost:4173',
-    reuseExistingServer: true,
+    reuseExistingServer: false,
     timeout: 180_000,
   },
 });

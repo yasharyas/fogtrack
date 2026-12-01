@@ -29,8 +29,9 @@ export function loadScores(): ScoreEntry[] {
   }
 }
 
-function save(list: ScoreEntry[]) {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(list)); } catch { /* quota or blocked: board just stays as is */ }
+/** True only if the write really happened (quota or blocked storage throw). */
+export function save(list: ScoreEntry[]): boolean {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(list)); return true; } catch { return false; }
 }
 
 export function addScore(entry: ScoreEntry): boolean {
@@ -38,8 +39,7 @@ export function addScore(entry: ScoreEntry): boolean {
   const list = loadScores();
   if (list.some((x) => x.id === entry.id)) return false;
   list.push({ ...entry });
-  save(list.length > STORE_CAP ? list.slice(list.length - STORE_CAP) : list);
-  return true;
+  return save(list.length > STORE_CAP ? list.slice(list.length - STORE_CAP) : list);
 }
 
 /** Sort once over an already-loaded list. */
@@ -52,16 +52,23 @@ export function rankScores(list: ScoreEntry[], scope: BoardScope, n: number, see
 
 export const topScores = (scope: BoardScope, n: number, seed: number) => rankScores(loadScores(), scope, n, seed);
 
-/** Operator: drop the most recently stored entry; returns it, or null if empty. */
-export function removeLast(): ScoreEntry | null {
+/** Operator: drop one entry by id; true only if it existed and the write succeeded. */
+export function removeById(id: string): boolean {
   const list = loadScores();
-  const last = list.pop() ?? null;
-  if (last) save(list);
-  return last;
+  const i = list.findIndex((x) => x.id === id);
+  if (i < 0) return false;
+  list.splice(i, 1);
+  return save(list);
 }
 
-export function clearScores() {
-  try { localStorage.removeItem(STORE_KEY); } catch { /* ignore */ }
+/** Drop the most recently stored entry; returns it, or null if empty or the write failed. */
+export function removeLast(): ScoreEntry | null {
+  const last = loadScores().pop() ?? null;
+  return last && removeById(last.id) ? last : null;
+}
+
+export function clearScores(): boolean {
+  try { localStorage.removeItem(STORE_KEY); return true; } catch { return false; }
 }
 
 export function makeEntry(initials: string, result: Pick<SessionResult, 'total' | 'track' | 'read'>, seed: number): ScoreEntry {

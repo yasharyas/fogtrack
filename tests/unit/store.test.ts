@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { addScore, clearScores, isValidEntry, loadScores, makeEntry, removeLast, topScores } from '../../src/shared/store';
+import { addScore, clearScores, isValidEntry, loadScores, makeEntry, removeById, removeLast, topScores } from '../../src/shared/store';
 import { STORE_CAP, STORE_KEY } from '../../src/shared/types';
 
 const mem = new Map<string, string>();
@@ -73,5 +73,19 @@ describe('store', () => {
     const m = makeEntry('YAS', { total: 1234.4, track: 0.7, read: 0.2 }, 20261121);
     expect(isValidEntry(m)).toBe(true);
     expect(m.total).toBe(1234);
+  });
+
+  it('reports failed writes as failures and leaves data intact', () => {
+    addScore(e({ id: '1' }));
+    const ls = (globalThis as any).localStorage, set = ls.setItem, rem = ls.removeItem;
+    const boom = () => { throw new Error('quota'); };
+    ls.setItem = boom; ls.removeItem = boom;
+    try {
+      expect(addScore(e({ id: '2' }))).toBe(false);
+      expect(removeById('1')).toBe(false);
+      expect(removeLast()).toBeNull();
+      expect(clearScores()).toBe(false);
+    } finally { ls.setItem = set; ls.removeItem = rem; }
+    expect(loadScores().map((x) => x.id)).toEqual(['1']);
   });
 });
